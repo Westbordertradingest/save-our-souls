@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Save Our Souls (SOS)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8fafc;color:#0f172a;font:14px 'Segoe UI','Noto Sans Bengali',Tahoma,sans-serif}
+header{background:linear-gradient(135deg,#0a192f,#113f67,#0d7377);border-bottom:5px solid #14b8a6;color:#fff;text-align:center;padding:30px 12px;position:relative}
+h1{margin:0;font-size:clamp(25px,6vw,38px);letter-spacing:2px;text-transform:uppercase}
+#menuBtn{position:absolute;left:10px;top:10px}
+main{padding:12px}button,input,select{font:inherit;padding:8px 11px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;color:#0f172a}
+button{cursor:pointer;border:0;color:#fff;background:#0284c7;font-weight:600}
+.dk{background:#1e293b}.gr{background:#059669}.in{background:#4f46e5}.rd{background:#dc2626}.gy{background:#475569}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.card{background:#fff;border:1px solid #e2e8f0;border-left:5px solid #0284c7;border-radius:8px;padding:10px 12px}
+.card b{display:block;font-size:20px}.card.g{background:#ecfdf5;border-left-color:#059669;color:#047857}.card.o{background:#fffbeb;border-left-color:#d97706;color:#b45309}
+.wrap{overflow:auto;border:1px solid #cbd5e1;border-radius:10px;background:#fff;max-height:75vh}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:6px;text-align:center;white-space:nowrap}
+th{background:#0f172a;color:#fff;position:sticky;top:0;z-index:2}
+.name{position:sticky;left:0;background:#fff;text-align:left;font-weight:700;color:#1e3a8a;z-index:1;max-width:150px;white-space:normal}th.name{z-index:3;background:#0f172a;color:#fff}
+.m{background:#d1fae5;color:#064e3b;min-width:74px}.m small{display:block;font-size:11px}
+.yt{background:#fef9c3;color:#854d0e;font-weight:700}.at{background:#ffedd5;color:#9a3412;font-weight:700}
+tfoot td{background:#e2e8f0;font-weight:700}
+.adm{display:none}.admin .adm{display:revert}.admin td.m{cursor:pointer}
+dialog{border:0;border-radius:12px;padding:16px;width:min(94vw,520px)}dialog::backdrop{background:#0f172a99}
+dialog form{display:grid;gap:9px}
+#note{background:#fffbeb;border:1px solid #d97706;border-radius:8px;padding:9px;margin-bottom:12px;display:none}
+#pdf{position:fixed;left:-9999px;top:0;width:794px;height:1123px;overflow:hidden;color:#0f172a}
+#pdf>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#pdf .in2{position:relative;padding:55px 60px;text-align:center}
+#pdf h2{font-size:42px;margin:0;color:#113f67;text-transform:uppercase}#pdf td,#pdf th{position:static;font-size:15px;padding:7px}#pdf table{background:#ffffffb8}
+</style></head><body>
+<header><button id="menuBtn" class="dk" onclick="openMenu()">☰ মেনু</button>
+<h1>Save Our Souls (SOS)</h1><div>প্রতিষ্ঠা: জুন ২০২৫</div></header>
+<main>
+<div id="note"></div>
+<div class="cards" id="cards"></div>
+<div class="bar">
+<input id="q" placeholder="সদস্যের নাম" oninput="render()">
+<button onclick="render()">সার্চ</button>
+<select id="year" onchange="render()"></select>
+<button class="in adm" onclick="editMember()">+ নতুন সদস্য</button>
+<button class="dk" id="loginBtn" onclick="loginClick()">অ্যাডমিন লগইন</button>
+</div>
+<div class="wrap"><table id="tbl"></table></div>
+</main>
+<dialog id="dlg"></dialog>
+<div id="pdf"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* ===== Firebase-এর config এখানে বসান। খালি থাকলে পরীক্ষামূলক (লোকাল) মোড চলবে ===== */
+const FIREBASE_CONFIG = { apiKey:"", authDomain:"", projectId:"", appId:"" };
+
+const MN=["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
+const LIVE=!!FIREBASE_CONFIG.apiKey, KEY="sos_site", BK="sos_backup";
+const $=id=>document.getElementById(id), now=()=>new Date();
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const tk=n=>Number(n||0).toLocaleString("en-IN");
+const today=()=>new Date(Date.now()-now().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let admin=false, ready=false, db, D=seed();
+
+function seed(){
+  // [নাম, শেয়ার, ২০২৬ সালে কত মাস জমা]
+  const L=[["Md Johirul Islam",3,4],["Joyel Hamed Patwary",1,6],["Mamun Hossain Gazi",4,10],["Mintu Gazi",1,5],["Abdur Rohim",1,9],["Arif Mida",1,6],["Md Mujammel Mizi",4,10],["Md Sujon Patwary",1,10],["Md Sariful Islam",1,10],["Md Delwar Hossain",4,8],["Md Yasin",4,7],["Md Sha amran",1,8],["Md Masud",1,11],["Md Robel Gazi",3,4]];
+  const d={members:[],pay:{2025:{},2026:{}},expenses:[]};
+  L.forEach(([name,shares,n],i)=>{const id="m"+i;d.members.push({id,name,shares});
+    d.pay[2025][id]={};d.pay[2026][id]={};
+    for(let m=5;m<12;m++)d.pay[2025][id][m]={a:3000*shares,d:""};
+    for(let m=0;m<n;m++)d.pay[2026][id][m]={a:(i==10&&m==6?10000:5000*shares),d:""};});
+  return d;
+}
+const rate=y=>+y<=2025?3000:5000;
+const cell=(y,id,m)=>D.pay[y]?.[id]?.[m];
+const yearSum=(y,id)=>Object.values(D.pay[y]?.[id]||{}).reduce((s,c)=>s+ +c.a,0);
+const allSum=id=>Object.keys(D.pay).reduce((s,y)=>s+yearSum(y,id),0);
+const total=f=>D.members.reduce((s,x)=>s+f(x),0);
+const spent=()=>D.expenses.reduce((s,e)=>s+ +e.amount,0);
+
+async function save(){
+  if(!admin||!ready)return;
+  render();
+  try{ if(LIVE) await db.doc("sos/main").set(D); else localStorage.setItem(KEY,JSON.stringify(D)); }
+  catch(e){alert("সেভ হয়নি: "+e.message)}
+}
+
+function render(){
+  const sel=$("year"), cur=+sel.value||now().getFullYear();
+  const ys=new Set(Object.keys(D.pay).map(Number));for(let y=2025;y<=now().getFullYear()+1;y++)ys.add(y);
+  sel.innerHTML=[...ys].sort().map(y=>`<option value="${y}" ${y==cur?"selected":""}>সাল: ${y}</option>`).join("");
+  const nm=now().getMonth(), all=total(x=>allSum(x.id));
+  const card=(t,v,c="")=>`<div class="card ${c}">${t}<b>${v}</b></div>`;
+  $("cards").innerHTML=card("মোট সদস্য / শেয়ার",D.members.length+" / "+total(x=>+x.shares))
+   +card(`চলতি মাসের জমা (${MN[nm]} ${now().getFullYear()})`,tk(total(x=>+(cell(now().getFullYear(),x.id,nm)?.a||0))))
+   +card(cur+" সালের মোট জমা",tk(total(x=>yearSum(cur,x.id))),"g")
+   +card("পুরো সময়ের মোট জমা",tk(all),"o")+card("মোট খরচ",tk(spent()))+card("খরচ বাদে অবশিষ্ট",tk(all-spent()),"g");
+  const q=$("q").value.trim().toLowerCase();
+  const rows=D.members.filter(x=>x.name.toLowerCase().includes(q)).map((x,i)=>`<tr><td>${i+1}</td><td class="name">${esc(x.name)}</td><td>${+x.shares}</td>`
+   +MN.map((_,m)=>{const c=cell(cur,x.id,m);return `<td class="m" onclick="pay('${x.id}',${m})">${c?`<b>${tk(c.a)}</b><small>${esc(c.d.split("-").reverse().join("/"))||"তারিখ নেই"}</small>`:"–"}</td>`}).join("")
+   +`<td class="yt">${tk(yearSum(cur,x.id))}</td><td class="at">${tk(allSum(x.id))}</td><td><button class="gr" onclick="makePdf('${x.id}',this)">PDF</button> <button class="adm" onclick="editMember('${x.id}')">✎</button></td></tr>`).join("");
+  $("tbl").innerHTML=`<thead><tr><th>নং</th><th class="name">সদস্যের নাম</th><th>শেয়ার</th>${MN.map(m=>`<th>${m}</th>`).join("")}<th>${cur} মোট</th><th>সর্বমোট</th><th>রশিদ</th></tr></thead><tbody>${rows}</tbody>
+  <tfoot><tr><td></td><td class="name">সব সদস্য</td><td>${total(x=>+x.shares)}</td>${MN.map((_,m)=>`<td>${tk(total(x=>+(cell(cur,x.id,m)?.a||0)))}</td>`).join("")}<td>${tk(total(x=>yearSum(cur,x.id)))}</td><td>${tk(all)}</td><td></td></tr></tfoot>`;
+}
+
+/* ---------- ডায়ালগ ---------- */
+function show(html,onsubmit){
+  const d=$("dlg");
+  d.innerHTML=`<form>${html}<button type="button" class="gy" onclick="dlg.close()">বন্ধ করুন</button></form>`;
+  d.firstChild.onsubmit=e=>{e.preventDefault();onsubmit&&onsubmit(e.target.elements,e.submitter)};
+  if(!d.open)d.showModal();
+}
+function loginClick(){
+  if(admin){LIVE?firebase.auth().signOut():setAdmin(false);return}
+  show(`<b>অ্যাডমিন লগইন</b><input name="u" placeholder="ইউজার" required><input name="p" type="password" placeholder="পাসওয়ার্ড" required><button>লগইন</button>`,async f=>{
+    try{
+      if(LIVE){const u=f.u.value.trim();await firebase.auth().signInWithEmailAndPassword(u.includes("@")?u:u+"@sos.local",f.p.value)}
+      else{if(f.u.value!="admin"||f.p.value!="1234")throw 0;setAdmin(true)}
+      $("dlg").close();
+    }catch(e){alert("ইউজার বা পাসওয়ার্ড ভুল")}
+  });
+}
+function setAdmin(v){admin=v;document.body.classList.toggle("admin",v);$("loginBtn").textContent=v?"লগআউট":"অ্যাডমিন লগইন"}
+
+function editMember(id){
+  if(!admin||!ready)return;
+  const x=D.members.find(a=>a.id==id);
+  show(`<b>সদস্য</b><input name="n" placeholder="নাম" required value="${esc(x?.name||"")}"><input name="s" type="number" min="1" required value="${x?.shares||1}" placeholder="শেয়ার"><button>সেভ</button>${x?`<button class="rd" name="del">সদস্য মুছুন</button>`:""}`,(f,b)=>{
+    if(b?.name=="del"){if(!confirm(x.name+" এবং তার সব জমার হিসাব মুছবেন?"))return;D.members=D.members.filter(a=>a!=x);Object.values(D.pay).forEach(y=>delete y[id])}
+    else if(x){x.name=f.n.value.trim();x.shares=+f.s.value}
+    else D.members.push({id:"m"+Date.now(),name:f.n.value.trim(),shares:+f.s.value});
+    $("dlg").close();save();
+  });
+}
+function pay(id,m){
+  if(!admin||!ready)return;
+  const y=$("year").value,x=D.members.find(a=>a.id==id),c=cell(y,id,m);
+  show(`<b>${esc(x.name)} — ${MN[m]} ${y}</b><label>টাকা <input name="a" type="number" min="0" required value="${c?c.a:rate(y)*x.shares}"></label><label>জমার তারিখ <input name="d" type="date" value="${c?esc(c.d):today()}"></label><button>সেভ</button>${c?`<button class="rd" name="del">এই জমা মুছুন</button>`:""}`,(f,b)=>{
+    const o=((D.pay[y]??={})[id]??={});
+    if(b?.name=="del"||!+f.a.value)delete o[m];else o[m]={a:+f.a.value,d:f.d.value};
+    $("dlg").close();save();
+  });
+}
+
+/* ---------- মেনু: খরচ ও ব্যাকআপ ---------- */
+function openMenu(){
+  const list=D.expenses.map((e,i)=>`<tr><td>${esc(e.date)}</td><td style="white-space:normal">${esc(e.sector)}</td><td>${tk(e.amount)}</td><td class="adm"><button type="button" class="rd" onclick="delExp(${i})">X</button></td></tr>`).join("");
+  show(`<b>খরচের হিসাব (মোট ${tk(spent())})</b><div class="wrap" style="max-height:35vh"><table><tr><th>তারিখ</th><th>খাত</th><th>টাকা</th><th class="adm">মুছুন</th></tr>${list||'<tr><td colspan="4">কোনো খরচ নেই</td></tr>'}</table></div>
+  <span class="adm"><input name="d" type="date" value="${today()}"> <input name="s" placeholder="খরচের খাত"> <input name="a" type="number" min="1" placeholder="টাকা"> <button>খরচ যোগ</button></span>
+  <b class="adm">ব্যাকআপ</b><span class="adm bar"><button type="button" class="gr" onclick="download()">Download Full JSON Backup</button><button type="button" class="in" onclick="pickFile()">Restore JSON Backup</button><button type="button" onclick="localSave()">Save Local Backup Now</button><button type="button" class="gy" onclick="localRestore()">Restore Local Backup</button></span>`,f=>{
+    if(!admin||!ready||!f.s.value.trim()||!+f.a.value)return alert("খাত ও টাকা লিখুন");
+    D.expenses.push({date:f.d.value,sector:f.s.value.trim(),amount:+f.a.value});save();openMenu();
+  });
+}
+function delExp(i){if(admin&&confirm("এই খরচ মুছবেন?")){D.expenses.splice(i,1);save();openMenu()}}
+function download(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(D,null,2)],{type:"application/json"}));a.download=`SOS_backup_${today()}.json`;a.click()}
+function restore(text){
+  try{const j=JSON.parse(text);
+    if(!Array.isArray(j.members)||!j.pay||!Array.isArray(j.expenses)||j.members.some(x=>!/^m\d+$/.test(x.id)||typeof x.name!="string"))throw 0;
+    if(!confirm("বর্তমান সব হিসাব বদলে যাবে। চালিয়ে যাবেন?"))return;
+    D=j;save();$("dlg").close();
+  }catch(e){alert("ব্যাকআপ ফাইলটি সঠিক নয়")}
+}
+function pickFile(){const i=document.createElement("input");i.type="file";i.accept=".json";i.onchange=async()=>restore(await i.files[0].text());i.click()}
+function localSave(){localStorage.setItem(BK,JSON.stringify(D));alert("এই ডিভাইসে ব্যাকআপ সেভ হয়েছে")}
+function localRestore(){const t=localStorage.getItem(BK);t?restore(t):alert("কোনো লোকাল ব্যাকআপ নেই")}
+
+/* ---------- PDF রশিদ ---------- */
+function background(){ // তারা আকারে মেলানো হাতের হালকা ছবি
+  const c=document.createElement("canvas");c.width=794;c.height=1123;const g=c.getContext("2d");
+  const s=g.createLinearGradient(0,0,0,1123);s.addColorStop(0,"#dcefff");s.addColorStop(.5,"#ffffff");s.addColorStop(1,"#e3f2fd");g.fillStyle=s;g.fillRect(0,0,794,1123);
+  g.lineCap="round";const skin=["#c98f6b","#e2ac88","#a9714f","#efc1a0","#bd805c","#d99e7a"];
+  const line=(a,b,w)=>{g.lineWidth=w;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()};
+  const P=(r,t)=>[397+r*Math.cos(t)*.85,590+r*Math.sin(t)*1.15];
+  g.globalAlpha=.24;
+  for(let i=0;i<6;i++){const t=i*Math.PI/3-Math.PI/2;g.strokeStyle=skin[i];
+    line(P(650,t),P(415,t),105);
+    line(P(415,t),P(245,t-.5),34);line(P(415,t),P(245,t+.5),34);}
+  return c.toDataURL("image/jpeg",.92);
+}
+async function makePdf(id,btn){
+  const y=$("year").value,x=D.members.find(a=>a.id==id);btn.disabled=true;
+  try{
+    $("pdf").innerHTML=`<img src="${background()}"><div class="in2"><h2>Save Our Souls (SOS)</h2><div>প্রতিষ্ঠা: জুন ২০২৫</div>
+    <h3 style="margin:22px 0 4px">${esc(x.name)}</h3><div>শেয়ার: ${+x.shares} | সাল: ${y} | প্রিন্টের তারিখ: ${today().split("-").reverse().join("/")}</div>
+    <table style="margin-top:18px"><tr><th>ডেট</th><th>মাস</th><th>টাকা</th></tr>${MN.map((n,m)=>{const c=cell(y,id,m);return `<tr><td>${c?esc(c.d.split("-").reverse().join("/")):""}</td><td>${n}</td><td>${c?tk(c.a):""}</td></tr>`}).join("")}
+    <tr><th colspan="2">${y} সালের মোট টাকা</th><th>${tk(yearSum(y,id))}</th></tr><tr><th colspan="2">পুরো সময়ের মোট টাকা</th><th>${tk(allSum(id))}</th></tr></table>
+    <div style="display:flex;justify-content:space-between;margin-top:110px"><span>Prepared by</span><span>Co-ordinator 01</span><span>Co-ordinator 02</span></div></div>`;
+    await $("pdf").querySelector("img").decode();await document.fonts.ready;
+    const cv=await html2canvas($("pdf"),{scale:2}), doc=new jspdf.jsPDF("p","mm","a4");
+    doc.addImage(cv.toDataURL("image/jpeg",.92),"JPEG",0,0,210,297);
+    doc.save(`SOS_${x.name}_${y}.pdf`);
+  }catch(e){alert("PDF তৈরি হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।")}
+  btn.disabled=false;
+}
+
+/* ---------- চালু করা ---------- */
+render();
+if(LIVE){
+  firebase.initializeApp(FIREBASE_CONFIG);db=firebase.firestore();
+  firebase.auth().onAuthStateChanged(u=>setAdmin(!!u));
+  db.doc("sos/main").onSnapshot(s=>{
+    if(s.exists)D=s.data();else if(s.metadata.fromCache)return;
+    ready=true;render();
+  },e=>alert("তথ্য লোড হয়নি: "+e.message));
+}else{
+  try{D=JSON.parse(localStorage.getItem(KEY))||D}catch(e){}
+  ready=true;$("note").style.display="block";
+  $("note").textContent="পরীক্ষামূলক মোড: তথ্য শুধু এই ডিভাইসে থাকবে। লগইন: admin / 1234";
+  render();
+}
+</script></body></html>
