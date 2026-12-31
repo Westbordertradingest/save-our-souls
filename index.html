@@ -285,13 +285,26 @@ function openBank(edit){
   show(`<div class="gthead">ব্যাংক অ্যাকাউন্ট</div>${BF.map(([k,t])=>`<div class="card"><small>${t}</small><div style="white-space:pre-line;font-weight:700">${esc(b[k])||"—"}</div></div>`).join("")}
   ${admin?'<button type="button" onclick="openBank(true)">✎ এডিট</button>':""}<button type="button" class="gy" onclick="openMenu()">← মেনুতে ফিরুন</button>`);
 }
-function openNotice(){
-  show(`<div class="gthead">নোটিশ</div>${admin&&ready?`<textarea name="t" rows="4" placeholder="নোটিশ লিখুন">${esc(D.notice)}</textarea><button>প্রকাশ করুন</button><button type="button" class="rd" onclick="D.notice='';save();openNotice()">নোটিশ মুছুন</button>`:`<div class="card">${esc(D.notice)||"কোনো নোটিশ নেই"}</div>`}
-  <button type="button" class="gy" onclick="openMenu()">← মেনুতে ফিরুন</button>`,f=>{D.notice=f.t.value.trim().replace(/\s+/g," ");save();openNotice()});
+const notes=()=>(D.notice||"").split("\n").map(t=>t.trim()).filter(Boolean);
+const bnNo=i=>String(i+1).replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
+function openNotice(edit){
+  const l=notes();
+  const list=l.map((t,i)=>`<div class="card"><small>নোটিশ ${bnNo(i)}</small><div>${esc(t)}</div>${admin&&ready?`<button type="button" onclick="openNotice(${i})">✎ এডিট</button> <button type="button" class="rd" onclick="delNotice(${i})">মুছুন</button>`:""}</div>`).join("")||'<div class="card">কোনো নোটিশ নেই</div>';
+  show(`<div class="gthead">নোটিশ</div>${list}
+  ${admin&&ready?`<textarea name="t" rows="4" required placeholder="নোটিশ ${bnNo(edit??l.length)} লিখুন">${esc(l[edit]||"")}</textarea><button>${edit==null?"নতুন নোটিশ প্রকাশ করুন":"সেভ"}</button>`:""}
+  <button type="button" class="gy" onclick="openMenu()">← মেনুতে ফিরুন</button>`,f=>{
+    const t=f.t.value.trim().replace(/\s+/g," ");if(!t)return;
+    if(edit==null)l.push(t);else l[edit]=t;
+    D.notice=l.join("\n");save();openNotice();
+  });
+}
+function delNotice(i){
+  if(!admin||!ready||!confirm("এই নোটিশ মুছবেন?"))return;
+  const l=notes();l.splice(i,1);D.notice=l.join("\n");save();openNotice();
 }
 function ticker(){
-  const t=$("ticker"),v=D.notice||"";t.style.display=v?"block":"none";
-  if(t.dataset.v!=v){t.dataset.v=v;t.innerHTML=`<span style="animation-duration:${Math.max(14,v.length/6)}s">📢 ${esc(v)}</span>`}
+  const t=$("ticker"),v=notes().map((n,i)=>`📢 নোটিশ ${bnNo(i)}: ${n}`).join("     ✦     ");t.style.display=v?"block":"none";
+  if(t.dataset.v!=v){t.dataset.v=v;t.innerHTML=`<span style="white-space:pre;animation-duration:${Math.max(14,v.length/6)}s">${esc(v)}</span>`}
 }
 async function delDetail(id,what){
   if(!admin||!PR)return;
